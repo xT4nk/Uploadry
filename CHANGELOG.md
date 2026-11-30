@@ -5,6 +5,15 @@ The format follows [Keep a Changelog](https://keepachangelog.com/).
 
 ## [Unreleased]
 
+### Fixed
+- `build-x86-ova.sh`: the OVA is now **legacy-BIOS only**. The Ubuntu cloud image
+  is hybrid BIOS+UEFI, so AWS/TryHackMe imported it as UEFI, and at 512 MB GRUB
+  stopped with "EFI stub: ERROR: Failed to allocate usable memory for kernel" (every
+  port `filtered`). The build removes the EFI partition and the EFI GRUB/shim
+  packages, installs GRUB for i386-pc, and marks the OVF `firmware=bios`.
+- `build-x86-ova.sh`: a single static netplan (`en*`/`eth*`, DHCPv4, no MAC) with
+  cloud-init network config off, `ssh`/`apache2` enabled at boot, UFW allows 22/80.
+
 ### Security
 - `provision.sh`: without `ROOT_PASS`, root gets no password and `PermitRootLogin no`
   (before: `root:changeme` over SSH). README explains how to set it.

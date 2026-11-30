@@ -44,6 +44,51 @@ tar xzf /root/lab.tgz -C /opt/lab
 {
   if USER_FLAG="__USER_FLAG__" ROOT_FLAG="__ROOT_FLAG__" ROOT_PASS="__ROOT_PASS__" bash /opt/lab/provision/provision.sh; then
     # provision.sh already writes /home/michael/user.txt and /root/root.txt
+
+    # --- Legacy BIOS only (TryHackMe/AWS) ---------------------------------
+    # The Ubuntu cloud image is hybrid BIOS+UEFI (it carries an EFI System
+    # Partition). AWS import sees the ESP and launches the AMI as UEFI, and at
+    # THM's default 512 MB UEFI dies in GRUB with "EFI stub: ERROR: Failed to
+    # allocate usable memory for kernel" (THM support, 4 uploads, same error).
+    # So strip every UEFI path: drop the ESP mount, the EFI GRUB/shim packages
+    # and the ESP partition itself, and (re)install GRUB for i386-pc BIOS.
+    export DEBIAN_FRONTEND=noninteractive
+    umount /boot/efi 2>/dev/null || true
+    sed -i '\#[[:space:]]/boot/efi[[:space:]]#d' /etc/fstab
+    apt-get purge -y --allow-remove-essential grub-efi-amd64-signed grub-efi-amd64-bin shim-signed mokutil efibootmgr || echo "LAB-BUILD-FAIL efi-purge"
+    echo "grub-pc grub-pc/install_devices multiselect /dev/vda" | debconf-set-selections
+    grub-install --target=i386-pc /dev/vda || echo "LAB-BUILD-FAIL grub-install"
+    update-grub
+    ESP=$(sfdisk -l /dev/vda | awk '/EFI System/ {print $1}' | head -1)
+    [ -n "$ESP" ] && sfdisk --no-reread --force --delete /dev/vda "${ESP##*[a-z]}"
+    sfdisk -l /dev/vda
+
+    # --- Network: THM's recommended netplan --------------------------------
+    # Their NIC is ens5. One static netplan: match en* (eth* too, for Xen
+    # types), DHCPv4, no MAC and no static IP. cloud-init must not write its
+    # own MAC-pinned 50-cloud-init.yaml on top, so its network config is off.
+    printf 'network: {config: disabled}\n' > /etc/cloud/cloud.cfg.d/99-disable-network-config.cfg
+    rm -f /etc/netplan/*.yaml
+    cat > /etc/netplan/01-lab-dhcp.yaml <<'NET'
+network:
+  version: 2
+  ethernets:
+    lab-en:
+      match:
+        name: "en*"
+      dhcp4: true
+    lab-eth:
+      match:
+        name: "eth*"
+      dhcp4: true
+NET
+    chmod 600 /etc/netplan/01-lab-dhcp.yaml
+
+    # --- Services enabled at boot + UFW ------------------------------------
+    systemctl enable ssh apache2 lab-netfallback.service
+    ufw allow 22/tcp || true; ufw allow 80/tcp || true
+    echo "lab-check: ssh=$(systemctl is-enabled ssh) apache2=$(systemctl is-enabled apache2) ufw=$(ufw status | head -1)"
+
     # clean cloud-init so the image boots fresh on the target platform
     cloud-init clean --logs || true
     # Unique identity per deployed instance (one AMI -> many VMs): empty the
@@ -96,7 +141,7 @@ qemu-system-x86_64 \
   -display none -serial file:serial.log -no-reboot 2> qemu.err || true
 
 echo "[*] 5/7 Checking provisioning result ..."
-if grep -q "LAB-BUILD-OK" serial.log; then
+if grep -q "LAB-BUILD-OK" serial.log && ! grep -q "LAB-BUILD-FAIL" serial.log; then
   echo "    provisioning OK"
 else
   echo "!!! provisioning did NOT report success. Tail of serial log:"
@@ -113,7 +158,7 @@ CAP=$(( DISK_GB * 1024 * 1024 * 1024 ))
 echo "[*] 7/7 Writing OVF and packaging OVA ..."
 cat > "${NAME}.ovf" <<OVF
 <?xml version="1.0" encoding="UTF-8"?>
-<Envelope xmlns="http://schemas.dmtf.org/ovf/envelope/1" xmlns:ovf="http://schemas.dmtf.org/ovf/envelope/1" xmlns:rasd="http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ResourceAllocationSettingData" xmlns:vssd="http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_VirtualSystemSettingData" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+<Envelope xmlns="http://schemas.dmtf.org/ovf/envelope/1" xmlns:ovf="http://schemas.dmtf.org/ovf/envelope/1" xmlns:rasd="http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_ResourceAllocationSettingData" xmlns:vssd="http://schemas.dmtf.org/wbem/wscim/1/cim-schema/2/CIM_VirtualSystemSettingData" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:vmw="http://www.vmware.com/schema/ovf">
   <References>
     <File ovf:href="${VMDK}" ovf:id="file1" ovf:size="${VMDK_SIZE}"/>
   </References>
@@ -141,6 +186,8 @@ cat > "${NAME}.ovf" <<OVF
         <vssd:InstanceID>0</vssd:InstanceID>
         <vssd:VirtualSystemType>virtualbox-2.2</vssd:VirtualSystemType>
       </System>
+      <!-- Legacy BIOS, never EFI: the disk has no EFI System Partition. -->
+      <vmw:Config ovf:required="false" vmw:key="firmware" vmw:value="bios"/>
       <Item>
         <rasd:Caption>1 virtual CPU</rasd:Caption>
         <rasd:Description>Number of virtual CPUs</rasd:Description>
