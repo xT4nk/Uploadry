@@ -4,12 +4,11 @@ A **deliberately vulnerable** Linux VM for practising basic pentesting skills:
 web enumeration → file-upload RCE → credential reuse → `sudo` privilege
 escalation to root.
 
-The same target can be obtained in three ways: 
-1. import the ready-made **x86 OVA** (any hypervisor, no Mac needed);
-2.  build that OVA yourself;
-3. run it natively on Apple Silicon with [Lima](https://lima-vm.io). 
+You build the target yourself from the scripts in this repo, in one of two ways:
+1. build an **x86 OVA** to import into any hypervisor (no Mac needed);
+2. run it natively on Apple Silicon with [Lima](https://lima-vm.io).
 
-Everything is provisioned from the scripts in this repo, so the machine is fully reproducible.
+Everything is provisioned from the scripts in this repo.
 
 ## Screenshots
 
@@ -37,7 +36,7 @@ Native arm64 VM, port-forwarded to your Mac. Good for quick iteration.
 brew install lima
 ./lab.sh up        # build & boot the VM, provision the target (first run pulls Ubuntu)
 ./lab.sh status    # show VM state
-./lab.sh reset     # destroy & rebuild clean (fresh flags)
+./lab.sh reset     # destroy & rebuild clean
 ./lab.sh reprovision   # re-run provisioning only, keep the VM
 ./lab.sh shell     # drop into the VM (admin/debug only — not "cheating")
 ./lab.sh down      # stop the VM
