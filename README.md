@@ -21,9 +21,8 @@ The intentionally sloppy "SnapShare" photo app
 
 ## Vulnerability class
 
-Modelled on the *weakly-authenticated file-upload → webshell* pattern (same
-class as the `php2shell` PoC referenced in the room). No external exploit code
-is run; the target simply ships the insecure upload handler so you build the
+Modelled on the *weakly-authenticated file-upload → webshell* pattern. No
+external exploit code is run; the target simply ships the insecure upload handler so you build the
 exploit yourself — which is the point for OSCP.
 
 ---
@@ -101,8 +100,8 @@ identical in behaviour.
 - **Linux privilege escalation** — abusing a `sudo` + **GTFOBins** rule
   (`find`) to get root;
 - **Persistence** - forging a new ssh key;
-- **Fingerprinting to CVE** — mapping a leaked PHP version to a public advisory
-  (php2shell, CVE-2026-109618 / CVE-2026-109619);
+- **Fingerprinting** — reading service and PHP versions from banners and
+  response headers;
 - **Remediation** — how each weakness should have been prevented.
 
 ## Objectives
